@@ -192,4 +192,4 @@ TODO
 
 h2. Security Aspects
 
-ZRE security is handled by the underlying transport. For ZMTP v2 and v1, there is no security model and all information is exchanged in clear text. For ZMTP v3, any of the defined security mechanism may be used.
+ZOCP is handled by the underlying transport. For ZMTP v2 and v1 used by ZRE, there is no security model and all information is exchanged in clear text. For ZMTP v3, any of the defined security mechanism may be used.
