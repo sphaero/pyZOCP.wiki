@@ -1,0 +1,269 @@
+h1. Orchestrator Control Protocol Specification
+
+The Orchestrator Control Protocol (ZOCP) is a realtime exchange protocol to orchestrate events across multiple nodes. ZOCP runs over the "ZRE":http://rfc.zeromq.org/spec:20 protocol which in turn runs on "ZeroMQ":http://www.zeromq.org/.
+
+* Name: http://projects.z25.org/projects/plab/wiki/OrchestratorControlProtocolSpec
+* Editor: Arnaud Loonstra <arnaud@sphaero.org>
+* State: Draft
+
+h2. Preamble
+
+Copyright (c) 2014 Z25 Foundation
+
+This Specification is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 3 of the License, or (at your option) any later version. This Specification is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with this program; if not, see <http://www.gnu.org/licenses>.
+
+This Specification is a [http://www.digistan.org/open-standard:definition free and open standard] and is governed by the Digital Standards Organization's [http://www.digistan.org/spec:1/COSS Consensus-Oriented Specification System].
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [http://tools.ietf.org/html/rfc2119 RFC 2119].
+
+h2. Goals
+
+The ZOCP protocol provides, through ZRE, a way for a set of nodes on a local network to discover each other, track when peers come and go, send messages to individual peers (unicast), and send messages to groups of peers (multicast). Additionally the ZOCP protocol provides mechansims to exchange meta data and methods to set and get values of data of the nodes. Its goals are:
+
+* To work with no centralized services or mediation except those available by default on a network.
+* To be robust on poor-quality networks, especially wireless networks.
+* To minimize the time taken to detect a new peer's arrival on the network.
+* To recover from transient failures in connectivity.
+* To be neutral with respect to operating system, programming language, and hardware.
+* To allow any number of nodes to run in one process, to allow large-scale simulation and testing.
+* To provide mechanisms for exchanging meta data between the nodes.
+* To provide mechanisms for setting and getting data values between the nodes.
+* To provide mechanisms for signaling events between the nodes.
+* To provide mechanisms for streaming data between the nodes.
+
+h2. Implementation
+
+h3. Node Identification and Life-cycle
+
+Identification and lifecycles SHALL follow the "ZRE":http://rfc.zeromq.org/spec:20 specification.
+
+h3. Node Discovery
+
+Node discovery SHALL follow the "ZRE":http://rfc.zeromq.org/spec:20 specification.
+
+h3. Interconnection Model
+
+Nodes interconnect SHALL follow the "ZRE":http://rfc.zeromq.org/spec:20 specification.
+
+Nodes are identified by a unique 16 byte UUID. Groups are identified by a groupname. Nodes communicate individually using the 'whisper' method. Nodes communicate with groups using the 'shout' method.
+
+h3. ZOCP Protocol Grammar
+
+The ZOCP protocol uses serialised nested dictionaries to exchange metadata and data values. The ZOCP interface is a data tree consisting of the following elements:
+
+<pre>
+node:          name
+  root:        physical base properties where node is located
+  objects      objects accessible through this node
+    object     object properties and data
+      signals  signals emited from this object
+      sensors  available sensors on this object
+      methods  available methods to be called on this object
+      sinks    available stream sinks at this object
+      sources  available stream sources at this object
+      ...      any data belonging to the object e.g.
+      localMat local matrix
+      type     type of object (camera, processor, projector, etc)
+      visible  visibility state
+
+</pre>
+It's now:
+<pre>
+_name:         name
+_location:     location
+_orientation:  orientation
+_scale:        scale
+_matrix:       matrix 4x4 (all three before combined)
+_objects:      objects accessible through this node
+    object:    object name
+      type     type of object (camera, processor, projector, etc)
+      visible  visibility state
+      ...user defined object data...
+...user defined node data...
+</pre>
+
+Leaves in the data tree have the following descriptive tags:
+* struct: if set contains the data structure markup (like in python struct module)
+* typeHint: float/bool/int etc
+* access: 'r' and/or 'w'
+* native: true/false if a method is a native method or if it is a convenience method which sets something native
+* bound: if set it contains the minimum and maximum values
+
+The following methods are available to call on the capabilities data tree.
+<pre>
+GET:   (element/identifier)                       Get a data element or a tree of elements
+SET:   (element/identifier, values)               Set a data element or a tree of elements
+CALL:  (element/identifier/method, args)          Call a method on an object in the tree
+SUB:   (element/identifier/source|signal, sink|sensor) Subscribe to a stream source of an object in the tree
+UNSUB: (element/identifier/source|signal, sink|sensor) Unsubscribe to a stream source of an object in the tree
+</pre>
+
+By default a method never returns anything unless the sender adds an id to identify the return message. 
+
+The following methods are possibly emitted from a node.
+<pre>
+REP:  (Request ID, return code, data)             The return data from a request, negative return codes indicate an error
+MOD:  (element/identifier, values)                Message containing changed values on a node. This can come as a reply to a GET.
+SIG:  (Signal ID, data)                           A signal message after a node subscribed to it.
+</pre>
+
+TODO streams!!! is an extension to ZOCP using dedicated sockets
+
+The following ABNF grammar defines the ZRE protocol, where all commands are sent by one node (the sender, "S:") to another peer (the recipient, "R:"):
+
+<pre>
+zocp-protocol   = ZRE *traffic
+
+traffic         = S:GET
+                / S:SET
+                / S:CALL
+                / S:SUB
+                / S:UNSUB R:PING-OK
+
+;   Get a data element or a tree of elements
+S:GET           = string        ; empty or element identifier (need to settle on delimiter)
+request id      = 2OCTET
+sequence        = 2OCTET        ; Incremental sequence number
+ipaddress       = string        ; Sender IP address
+string          = size *VCHAR
+size            = OCTET
+mailbox         = 2OCTET        ; Sender mailbox port number
+groups          = strings       ; List of groups sender is in
+strings         = size *string
+status          = OCTET         ; Sender group status sequence
+headers         = dictionary    ; Sender header properties
+dictionary      = size *key-value
+key-value       = string        ; Formatted as name=value
+
+; Set a data element or a tree of elements
+S:SET           = string        ; empty or element identifier (need to settle on delimiter)
+values          = dictionary
+request id      = 2OCTET        ; optional
+
+; Call a method on an object in the tree
+S:CALL          = string        ; empty or element identifier (need to settle on delimiter)
+args            = dictionary    ; Name of group
+request id      = 2OCTET        ; optional
+
+; Subscribe to a stream source or signal of an object in the tree
+S:SUB           = string        ; empty or element identifier (need to settle on delimiter)
+dst             = string        ; empty or element identifier (need to settle on delimiter)
+request id      = 2OCTET        ; optional
+
+; Unsubscribe to a stream source or signal of an object in the tree
+S:UNSUB         = string        ; empty or element identifier (need to settle on delimiter)
+dst             = string        ; empty or element identifier (need to settle on delimiter)
+request id      = 2OCTET        ; optional
+</pre>
+
+h3. ZOCP Commands
+
+h4. The GET Command
+
+A node can issue a GET command on an other node. The GET command is constructed as a dictionary containing the elements it wishes to retrieve. If no dictionary is provided all data will be returned.
+
+When a node receives a GET command from a peer it will return the message using the MOD command. If the dictionary of elements cannot be matched to elements of the node it will ignore the command.
+
+h4. The SET Command
+
+When a node wishes to change a value on a node it sends the SET command to the node. The SET command contains a dictionary of elements and values it wishes to set. 
+
+When a node receives a SET command from a peer it will return a message using the MOD command if requested. By default no message is returned. If the dictionary of elements cannot be matched to elements of the node it will ignore the command.
+
+h4. The CALL Command
+
+When a node wishes to call a method on a node it sends the CALL command. The CALL command contains a dictionary of elements which can be mapped to a method on a node and arguments for the methods.
+
+When a node receives a CALL command from a node it will return a message using the REP command if requested. By default no message is returned. If the dictionary of elements cannot be matched to elements of the node it will ignore the command.
+
+h4. The SUB Command
+
+When a node whishes to receive signals of a sensor on a node it will send a SUB command to the node. The SUB command contains a dictionary of elements which can be mapped to sensors of the node and the destination it whishes to reveive the signals. 
+
+When a node receives a SUB command from a node it will return a message using the REP command if requested. By default no message is returned. If the dictionary of elements cannot be matched to elements of the node it will ignore the command.
+
+h4. The UNSUB Command
+
+When a node whishes to stop receiving signals of a sensor on a node it will send a UNSUB command to the node. The SUB command contains a dictionary of elements which can be mapped to sensors of the node and the destination it whishes to receive the signals. 
+
+When a node receives a UNSUB command from a node it will return a message using the REP command if requested. By default no message is returned. If the dictionary of elements cannot be matched to elements of the node it will ignore the command.
+
+h4. The REP Command
+
+When a node receives a command including a request for a reply it will send the reply back to the sender node using the REP command. A REP command will start with the original request ID of the sender. The second part of the command contains a return code indicating the status of the request. The command will finish with any data returned by the request.
+
+A node will ignore any REP command it cannot match to a request ID it has issued. 
+
+h4. The MOD Command
+
+When a node changes any value of data tree it will send a MOD command to nodes interested in this change. 
+TODO: How do nodes indicate it's interest. (special group perhaps?)
+
+h4. The SIG Command
+
+When a node's sensor is triggered it will send a SIG command to all subscribed nodes. A SIG command will start identity of the sensor following the data a the trigger. 
+
+A node will ignore any SIG command it hasn't subscribed to.
+
+h2. ZOCP Extensions
+
+*TODO*
+
+ZRE allows the addition of extension protocols that share the ZRE discovery mechanisms. These protocols have the following common properties:
+
+* They use ZeroMQ messaging over TCP;
+* They are based on a service model where each node may offer zero or more services;
+* Each service binds to an ephemeral port and announces itself to other nodes;
+* Nodes that wish to use a service may then connect to it.
+
+Each extension protocol uses a specific ZeroMQ socket pattern and message format. Currently ZRE supports two extension protocols:
+
+To announce an extension protocol a node adds a headers field to the HELLO command, in the form:
+<pre>
+code
+service-name=tcp://ipaddress:port
+</pre>
+
+* The ZRE log collection protocol (ZRE/LOG), which provides a subsystem for collecting log data from a distributed network. The service name is "X-ZRELOG".
+* The file message queuing protocol (FILEMQ), which provides a way to distribute content between nodes. The service name is "X-FILEMQ".
+
+FILEMQ is documented in its own RFC. We describe ZRE/LOG here.
+
+h3. The ZOCP Stream Extension
+
+The log service SHALL create a ZeroMQ SUB socket and //bind// this to an ephemeral TCP port (in the range %C000x - %FFFFx). The log service SHALL broadcast its connection endpoint in the HELLO command as explained above. Any node wishing to send log data SHALL create a PUB socket and connect it to this endpoint.
+
+Every ZRE/LOG message SHALL start with the protocol signature %xAA %xA2. The log service SHALL silently discard any message received that does not start with these two octets.
+
+The following ABNF grammar defines the ZRE/LOG protocol:
+
+<pre>
+zrelog-protocol = *LOG
+
+;   Send a log message to the log service
+LOG             = signature %x01 level event node peer time data
+header          = signature
+signature       = %xAA %xA2
+
+level           = ERROR / WARNING / INFO
+ERROR           = %x01
+WARNING         = %x02
+INFO            = %x03
+
+event           = JOIN / LEAVE / ENTER / EXIT
+JOIN            = %x01
+LEAVE           = %x02
+ENTER           = %x03
+EXIT            = %x04
+
+node            = 2OCTET        ;  Hash of node UUID
+peer            = 2OCTET        ;  Hash of peer UUID
+time            = 8OCTET        ;  Time in msecs
+data            = string        ;  Printable error text
+string          = size *VCHAR
+size            = OCTET
+</pre>
+
+h2. Security Aspects
+
+ZRE security is handled by the underlying transport. For ZMTP v2 and v1, there is no security model and all information is exchanged in clear text. For ZMTP v3, any of the defined security mechanism may be used.
