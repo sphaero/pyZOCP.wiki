@@ -1,3 +1,9 @@
-Welcome to the pyZOCP wiki!
+h2. Introduction
 
-ZOCP Specification
+ZOCP is a protocol for application interexchange. It is specifically designed to orchestrate computer systems and application components.
+
+h2. References
+
+* "Orchestrating computer systems, a research into a new protocol":http://www.z25.org/static/_rd_/zocp_init_plab/index.html
+* "FOSDEM presentation":https://fosdem.org/2015/schedule/event/deviot02/ ("video":http://video.fosdem.org/2015/devroom-internet_of_things/deviot02.mp4) 
+
